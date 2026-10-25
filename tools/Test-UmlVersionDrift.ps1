@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     Detects drift between PlantUML diagram version pins and a module's
     manifest ModuleVersion. The mechanical anchor that converts a UML
@@ -67,6 +67,8 @@ function New-DriftResult {
     Steps:
     1. Pack the status, repo path, manifest path, manifest version, diagram findings, and message into a pscustomobject.
     #>
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '',
+        Justification = 'Read-only factory function - builds and returns a structured result without state changes.')]
     param($Status, $Manifest, $ManifestVersion, $Diagrams, $Message)
     [pscustomobject]@{
         Status          = $Status            # OK | Drift | NotApplicable | Error
@@ -80,7 +82,7 @@ function New-DriftResult {
 
 try {
     if (-not (Test-Path -LiteralPath $RepoPath)) {
-        $r = New-DriftResult 'NotApplicable' $null $null @() ('Repo path not found: {0}' -f $RepoPath)
+        $r = New-DriftResult -Status 'NotApplicable' -Manifest $null -ManifestVersion $null -Diagrams @() -Message ('Repo path not found: {0}' -f $RepoPath)
         $r; exit 0
     }
     $repo = (Resolve-Path -LiteralPath $RepoPath).Path
@@ -132,13 +134,13 @@ try {
         if (Test-Path -LiteralPath $p) { $umlDir = (Resolve-Path -LiteralPath $p).Path; break }
     }
     if (-not $umlDir) {
-        $r = New-DriftResult 'NotApplicable' $manifestPath $manifestVersion @() 'No UML directory (Docs/UML, docs/UML, architecture) — N/A.'
+        $r = New-DriftResult -Status 'NotApplicable' -Manifest $manifestPath -ManifestVersion $manifestVersion -Diagrams @() -Message 'No UML directory (Docs/UML, docs/UML, architecture) — N/A.'
         $r; exit 0
     }
 
     $puml = @(Get-ChildItem -LiteralPath $umlDir -Filter *.puml -File -Recurse -ErrorAction SilentlyContinue)
     if ($puml.Count -eq 0) {
-        $r = New-DriftResult 'NotApplicable' $manifestPath $manifestVersion @() 'UML directory contains no .puml files — N/A.'
+        $r = New-DriftResult -Status 'NotApplicable' -Manifest $manifestPath -ManifestVersion $manifestVersion -Diagrams @() -Message 'UML directory contains no .puml files — N/A.'
         $r; exit 0
     }
 
@@ -190,7 +192,7 @@ try {
         else {
             'All {0} diagram(s) pinned to {1}.' -f $findings.Count, $manifestVersion
         }
-        $r = New-DriftResult 'OK' $manifestPath $manifestVersion $findings $okMsg
+        $r = New-DriftResult -Status 'OK' -Manifest $manifestPath -ManifestVersion $manifestVersion -Diagrams $findings -Message $okMsg
         $r; exit 0
     }
 
@@ -204,12 +206,12 @@ try {
             @($bad | Where-Object Status -eq 'Drift').Count,
             @($bad | Where-Object Status -eq 'NoPin').Count
     }
-    $r = New-DriftResult 'Drift' $manifestPath $manifestVersion $findings $msg
+    $r = New-DriftResult -Status 'Drift' -Manifest $manifestPath -ManifestVersion $manifestVersion -Diagrams $findings -Message $msg
     $r
     if ($FailOnDrift) { exit 1 } else { exit 0 }
 }
 catch {
     # Fail open on unexpected error: report, do not block.
-    $r = New-DriftResult 'Error' $null $null @() ('Unexpected error (failing open): {0}' -f $_.Exception.Message)
+    $r = New-DriftResult -Status 'Error' -Manifest $null -ManifestVersion $null -Diagrams @() -Message ('Unexpected error (failing open): {0}' -f $_.Exception.Message)
     $r; exit 0
 }
